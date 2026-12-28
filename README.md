@@ -37,21 +37,30 @@ Grab the latest pre-built `ClipGlass.app` archive from [**GitHub Releases**](htt
 
 ## Why ClipGlass?
 
-ClipGlass builds on [Maccy](https://github.com/p0deje/Maccy)'s rock-solid MIT foundation with modern macOS visuals and developer-focused daily workflow upgrades:
+ClipGlass builds on [Maccy](https://github.com/p0deje/Maccy)'s MIT foundation with modern macOS 26 frosted-glass visuals and developer-focused daily workflow upgrades — while staying 100% free, local-only, and open source:
 
-| Capability | Upstream Maccy | ClipGlass |
-| :--- | :---: | :---: |
-| Native macOS 26 `NSGlassEffectView` frosted glass & frost intensity slider | — | ✅ |
-| Independent Light / Dark / System panel appearance & custom max height | — | ✅ |
-| Category filter pills (`All / Text / Links / Images / Files`) | — | ✅ |
-| Smart JSON Pretty/Minify/Raw preview & SQL/large-text fast rendering | — | ✅ |
-| One-click **Copy Clean URL** (strip `utm_*`, `fbclid`, `gclid`, `spm`, etc.) | — | ✅ |
-| Selectable **Vision OCR** text overlay & **Save as PNG…** in image preview | — | ✅ |
-| Inline text editing (`⌘E`), Quick Actions (`⌘K`), & native Drag-Out | — | ✅ |
-| Sensitive token & private-key guard + local JSON export/import backup | — | ✅ |
-| Timed recording pause (5 min / 15 min / indefinite) with live countdown | — | ✅ |
-| In-app language switcher (`Follow System` / `简体中文` / `English`) | — | ✅ |
-| 100% local-only, zero telemetry, zero network checks (MIT) | ✅ | ✅ |
+| Feature | **ClipGlass** | Maccy | Paste | CleanClip | Raycast (Clipboard) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Pricing** | **Free** | Free (GitHub/Brew) · Paid MAS | Subscription / Lifetime | Freemium / Paid Lifetime | Free (3 mo) / Pro |
+| **Open Source** | **MIT** | MIT | Closed | Closed | Closed |
+| **100% Local-Only (No Cloud / Account)** | **✅** | ✅ | Optional iCloud | Optional iCloud | Local history (App has cloud) |
+| **macOS 26 `NSGlassEffectView` & Frost Slider** | **✅** | — | Card UI | Native UI | Launcher UI |
+| **Independent Light / Dark Panel & Max Height** | **✅** | — | — | — | Custom Themes (Pro) |
+| **Category Filter Pills (`All/Text/Links/Images/Files`)** | **✅** | — | ✅ | ✅ (Smart Lists) | ✅ |
+| **JSON Pretty / Minify / Raw & Large SQL Preview** | **✅** | Basic preview | Basic preview | Basic preview | Basic preview |
+| **One-Click Clean URL (`utm_*` / `fbclid` / `spm`)** | **✅** | — | — | — | — |
+| **Vision OCR (Search + Selectable Text Panel)** | **✅** | Search title | — | — | ✅ (Search) |
+| **Save Image as PNG & `100% / Fit` Zoom** | **✅** | — | — | — | Save / Quick Look |
+| **Inline Text Editing (`⌘E`) & Quick Actions (`⌘K`)** | **✅** | — | ✅ (Edit) | ✅ | Actions (`⌘K`) |
+| **Native Drag-Out (Files / PNG / Links / Text)** | **✅** | — | ✅ | ✅ | — |
+| **PasteStack (Sequential Paste Queue)** | **✅** | ✅ | Multi-select | ✅ | — |
+| **Timed Recording Pause + Countdown Banner** | **✅** | Manual toggle | Manual / rules | Manual / rules | — |
+| **Secret & Token Guard (`sk-` / JWT / Private Keys)** | **✅** | Password apps | Password apps | Password apps | Password apps |
+| **Local JSON Export / Import Backup** | **✅** | — | iCloud | iCloud | — |
+| **In-App Language Switcher** | **✅** | Follow macOS | Follow macOS | Follow macOS | English |
+| **iCloud / iOS Cross-Device Sync** | — *(Local by design)* | — | ✅ | ✅ | — *(Snippets only in Pro)* |
+
+<sub>Comparison reflects publicly documented capabilities; if anything has changed or looks inaccurate, feel free to open an issue or PR.</sub>
 
 ---
 
