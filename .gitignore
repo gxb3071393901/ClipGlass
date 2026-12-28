@@ -1,0 +1,7 @@
+xcuserdata/
+ClipGlass.xcodeproj/project.xcworkspace/xcshareddata/*
+!ClipGlass.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+.idea
+.DS_Store
+ClipGlass/.DS_Store
+/Build/

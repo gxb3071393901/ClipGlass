@@ -1,0 +1,10 @@
+"Title" = "高级";
+"TurnOff" = "暂停";
+"TurnOffDescription" = "暂停记录新的剪贴板项目。\n如果您想在复制敏感数据时通过程序调用来禁用本程序。";
+"TurnOffViaMenuIconDescription" = "你也可以按住 ⌥ 并点按菜单栏图标。\n若仅忽略下一次复制，请按住 ⌥⇧ 并点按。";
+"ClearHistoryOnQuit" = "退出时清除历史记录";
+"ClearHistoryOnQuitTooltip" = "退出应用时仅保留已固定的项目(其他历史记录将被抛弃)。";
+"ClearSystemClipboard" = "同时清除系统剪贴板";
+"ClearSystemClipboardTooltip" = "启用后，清除历史记录也会清除当前系统剪贴板。";
+"IgnoreSensitiveContent" = "自动跳过密钥与 Token";
+"IgnoreSensitiveContentDescription" = "复制私钥（PRIVATE KEY）、Bearer Token、JWT 以及常见 API 密钥（sk- / ghp_ / AKIA）时自动跳过记录。";

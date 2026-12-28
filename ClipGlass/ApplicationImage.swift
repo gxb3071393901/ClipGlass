@@ -1,0 +1,80 @@
+import AppKit
+
+class ApplicationImage {
+  fileprivate static let fallbackImage = NSImage(
+    systemSymbolName: "questionmark.app.dashed",
+    accessibilityDescription: nil
+  )!
+  private static let retryInterval: TimeInterval = 60 * 60
+
+  private let bundleIdentifier: String?
+  private var image: NSImage?
+  private var lastChecked: Date?
+  private var eventSource: (any DispatchSourceFileSystemObject)?
+
+  init(bundleIdentifier: String?) {
+    self.bundleIdentifier = bundleIdentifier
+  }
+
+  deinit {
+    eventSource?.cancel()
+  }
+
+  var nsImage: NSImage {
+    guard let bundleIdentifier else {
+      return Self.fallbackImage
+    }
+
+    if let image {
+      return image
+    }
+
+    // The image has been queried before but since the application has been deleted.
+    // Check from time to time if the application has returned.
+    if let lastChecked,
+      Date().timeIntervalSince(lastChecked) < Self.retryInterval {
+      return Self.fallbackImage
+    }
+    lastChecked = .now
+
+    if let appURL = NSWorkspace.shared.urlForApplication(
+      withBundleIdentifier: bundleIdentifier
+    ) {
+      let img = NSWorkspace.shared.icon(forFile: appURL.path)
+      image = img
+
+      let descriptor = open(appURL.path, O_EVTONLY)
+      if descriptor > 0 {
+        let source = DispatchSource.makeFileSystemObjectSource(
+          fileDescriptor: descriptor,
+          eventMask: [.write, .delete],
+          queue: DispatchQueue.global()
+        )
+        eventSource = source
+        source.setEventHandler { [weak self, weak source] in
+          guard let source else { return }
+          let event = source.data
+          DispatchQueue.main.async {
+            guard let self else { return }
+            if event.contains(.delete) {
+              source.cancel()
+              self.eventSource = nil
+              self.image = nil
+              self.lastChecked = nil
+            } else if event.contains(.write) {
+              self.image = NSWorkspace.shared.icon(forFile: appURL.path)
+            }
+          }
+        }
+        source.setCancelHandler {
+          close(descriptor)
+        }
+        source.resume()
+      }
+
+      return img
+    }
+
+    return Self.fallbackImage
+  }
+}
