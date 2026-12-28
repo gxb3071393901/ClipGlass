@@ -28,10 +28,30 @@ A private, native macOS frosted-glass clipboard manager built with Swift, SwiftU
 
 Grab the latest pre-built `ClipGlass.app` archive from [**GitHub Releases**](https://github.com/gxb3071393901/ClipGlass/releases/latest), unzip it, and move `ClipGlass.app` into `/Applications`.
 
-> **First launch note (unsigned / ad-hoc release)**: Because this community build is not Apple-notarized, macOS Gatekeeper may block the first launch. Right-click `ClipGlass.app` → **Open**, or run:
+> **First launch note (ad-hoc signed build)**: Because this community build is not Apple-notarized, macOS Gatekeeper may block the first launch. Right-click `ClipGlass.app` → **Open**, or run:
 > ```sh
 > xattr -dr com.apple.quarantine /Applications/ClipGlass.app
 > ```
+
+---
+
+## Why ClipGlass?
+
+ClipGlass builds on [Maccy](https://github.com/p0deje/Maccy)'s rock-solid MIT foundation with modern macOS visuals and developer-focused daily workflow upgrades:
+
+| Capability | Upstream Maccy | ClipGlass |
+| :--- | :---: | :---: |
+| Native macOS 26 `NSGlassEffectView` frosted glass & frost intensity slider | — | ✅ |
+| Independent Light / Dark / System panel appearance & custom max height | — | ✅ |
+| Category filter pills (`All / Text / Links / Images / Files`) | — | ✅ |
+| Smart JSON Pretty/Minify/Raw preview & SQL/large-text fast rendering | — | ✅ |
+| One-click **Copy Clean URL** (strip `utm_*`, `fbclid`, `gclid`, `spm`, etc.) | — | ✅ |
+| Selectable **Vision OCR** text overlay & **Save as PNG…** in image preview | — | ✅ |
+| Inline text editing (`⌘E`), Quick Actions (`⌘K`), & native Drag-Out | — | ✅ |
+| Sensitive token & private-key guard + local JSON export/import backup | — | ✅ |
+| Timed recording pause (5 min / 15 min / indefinite) with live countdown | — | ✅ |
+| In-app language switcher (`Follow System` / `简体中文` / `English`) | — | ✅ |
+| 100% local-only, zero telemetry, zero network checks (MIT) | ✅ | ✅ |
 
 ---
 
@@ -41,6 +61,7 @@ Grab the latest pre-built `ClipGlass.app` archive from [**GitHub Releases**](htt
 - **Customizable Glass Surface**: Uses native macOS 26 `NSGlassEffectView` frosted glass (with Clear Glass and Classic Vibrancy options, plus macOS 14–15 compatibility), a live **Frost Intensity** slider (`0%–100%`), and independent **System / Light / Dark** panel appearance overrides.
 - **Smooth, Respectful Motion**: Shared ease-out curves across AppKit and SwiftUI, interruptible slideout preview & panel transitions, 0ms keyboard stepping, and full support for **Reduce Motion** and **Reduce Transparency**.
 - **Flexible Sizing**: Drag any window edge or preview divider directly, or configure exact **Max Height** (`240–1600 pt`) in **Settings → Appearance**.
+- **In-App Language Switcher**: Switch between **Follow System**, **简体中文**, and **English** directly in **Settings → General** with one-click restart (31 bundled macOS localizations supported).
 
 ### Fast Search & Category Filters
 - **Category Filter Pills**: Filter instantly across **All / Text / Links / Images / Files** by clicking or pressing `Tab` / `⇧Tab`.
