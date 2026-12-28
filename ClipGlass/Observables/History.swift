@@ -309,7 +309,30 @@ class History { // swiftlint:disable:this type_body_length
     AppState.shared.popup.needsResize = true
     saveChanges(reason: "adding a history item")
 
+    if let imageData = item.imageData {
+      scheduleImageTextRecognition(for: itemDecorator, imageData: imageData)
+    }
+
     return itemDecorator
+  }
+
+  @MainActor
+  private func scheduleImageTextRecognition(for decorator: HistoryItemDecorator, imageData: Data) {
+    Task { [weak self, weak decorator] in
+      let recognized = await Task.detached(priority: .utility) {
+        HistoryItem.recognizeText(from: imageData)
+      }.value
+      guard !Task.isCancelled,
+            let self,
+            let decorator,
+            !recognized.isEmpty,
+            self.all.contains(decorator) else {
+        return
+      }
+      decorator.item.title = recognized
+      decorator.title = recognized
+      self.saveChanges(reason: "saving recognized image text")
+    }
   }
 
   @MainActor

@@ -1038,7 +1038,8 @@ final class MotionAndUXTests: XCTestCase {
     panel.verticallyResize(to: 415, animated: false, isAutomatic: true)
     XCTAssertEqual(panel.frame.height, 498, accuracy: 0.5)
 
-    // 2. Once presented, an automatic resize applies once, and immediate reverse ping-pong is damped.
+    // 2. Once presented, a single shrink + expand round-trip (like switching to an
+    //    empty category and back) is allowed, while repeated rapid ping-pong is damped.
     panel.isPresented = true
     panel.verticallyResize(to: 415, animated: false, isAutomatic: true)
     XCTAssertEqual(panel.frame.height, 415, accuracy: 0.5)
@@ -1046,13 +1047,164 @@ final class MotionAndUXTests: XCTestCase {
     panel.verticallyResize(to: 430, animated: false, isAutomatic: true)
     XCTAssertEqual(
       panel.frame.height,
-      415,
+      430,
       accuracy: 0.5,
-      "Immediate opposite-direction automatic resize must be damped to prevent layout oscillation"
+      "Single round-trip expansion after shrinking must not be blocked"
+    )
+
+    panel.verticallyResize(to: 415, animated: false, isAutomatic: true)
+    XCTAssertEqual(
+      panel.frame.height,
+      430,
+      accuracy: 0.5,
+      "Repeated rapid opposite-direction automatic resize must be damped to prevent layout oscillation"
     )
 
     // 3. Explicit user-driven resize (isAutomatic == false) resets damping and applies immediately.
     panel.verticallyResize(to: 460, animated: false, isAutomatic: false)
     XCTAssertEqual(panel.frame.height, 460, accuracy: 0.5)
+  }
+
+  @MainActor
+  func testProgrammaticVerticalResizeAnimationNeverOverwritesSavedWindowSize() {
+    let originalWindowSize = Defaults[.windowSize]
+    defer { Defaults[.windowSize] = originalWindowSize }
+
+    Defaults[.windowSize] = NSSize(width: 450, height: 600)
+
+    let panel = FloatingPanel(
+      contentRect: NSRect(x: 100, y: 100, width: 450, height: 600),
+      identifier: "test.panel.category.switch.windowsize",
+      onClose: {}
+    ) {
+      EmptyView()
+    }
+    panel.isPresented = true
+
+    // Complete initial height sync so subsequent resize uses NSAnimationContext `animator().setFrame`.
+    panel.verticallyResize(to: 590, animated: false)
+    XCTAssertEqual(panel.frame.height, 590, accuracy: 1.0)
+
+    // Simulate switching to an empty category ("Files" -> 244pt) with animation.
+    // AppKit fires windowWillStartLiveResize/windowDidEndLiveResize for `animator().setFrame`,
+    // which MUST NOT overwrite Defaults[.windowSize].height!
+    panel.verticallyResize(to: 244, animated: true)
+
+    let shrinkExpectation = expectation(description: "Animated shrink completes")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.layoutResizeDuration + 0.15) {
+      shrinkExpectation.fulfill()
+    }
+    wait(for: [shrinkExpectation], timeout: 2.0)
+
+    XCTAssertEqual(panel.frame.height, 244, accuracy: 1.0)
+    XCTAssertEqual(
+      Defaults[.windowSize].height,
+      600,
+      accuracy: 1.0,
+      "Programmatic shrink animation must never overwrite user's saved max window height"
+    )
+
+    // Switching back to "All" must expand back to full 600pt instead of staying clamped at 244pt.
+    panel.verticallyResize(to: 600, animated: true)
+
+    let expandExpectation = expectation(description: "Animated expand completes")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.layoutResizeDuration + 0.15) {
+      expandExpectation.fulfill()
+    }
+    wait(for: [expandExpectation], timeout: 2.0)
+
+    XCTAssertEqual(panel.frame.height, 600, accuracy: 1.0)
+    XCTAssertEqual(Defaults[.windowSize].height, 600, accuracy: 1.0)
+  }
+
+  @MainActor
+  func testSlideoutAutoClosesOnPointerExitAndRespectsGuards() {
+    let originalEditingID = AppState.shared.editingPreviewItemID
+    let originalQuickActions = AppState.shared.isQuickActionsPresented
+    defer {
+      AppState.shared.editingPreviewItemID = originalEditingID
+      AppState.shared.isQuickActionsPresented = originalQuickActions
+    }
+
+    let window = NSWindow(
+      contentRect: NSRect(x: 200, y: 200, width: 800, height: 500),
+      styleMask: [.borderless],
+      backing: .buffered,
+      defer: false
+    )
+    let controller = SlideoutController(onContentResize: { _ in }, onSlideoutResize: { _ in })
+    controller.windowOverride = window
+    controller.reduceMotionOverride = true
+    controller.autoCloseDelayMilliseconds = 25
+    controller.hasVisiblePopupMenuProvider = { false }
+    controller.contentWidth = 400
+    controller.slideoutWidth = 400
+    controller.state = .open
+
+    // 1. Moving into the preview area (still inside window.frame) must NOT close the slideout.
+    controller.mouseLocationProvider = { NSPoint(x: 650, y: 350) }
+    controller.handlePointerHoverChanged(isInsidePanel: false)
+    let insideWait = expectation(description: "Pointer still inside panel")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { insideWait.fulfill() }
+    wait(for: [insideWait], timeout: 1.0)
+    XCTAssertTrue(controller.state.isOpen, "Moving pointer inside preview area must keep preview open")
+
+    // 2. While inline-editing preview, pointer exit must NOT collapse the preview.
+    AppState.shared.editingPreviewItemID = UUID()
+    controller.mouseLocationProvider = { NSPoint(x: 20, y: 20) }
+    controller.handlePointerHoverChanged(isInsidePanel: false)
+    let editingWait = expectation(description: "Inline editing suppresses auto-close")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { editingWait.fulfill() }
+    wait(for: [editingWait], timeout: 1.0)
+    XCTAssertTrue(controller.state.isOpen, "Inline editing must prevent auto-collapse on mouse exit")
+    AppState.shared.editingPreviewItemID = nil
+
+    // 3. When pointer truly exits window with no active guard, preview collapses smoothly.
+    controller.mouseLocationProvider = { NSPoint(x: 20, y: 20) }
+    controller.handlePointerHoverChanged(isInsidePanel: false)
+    let exitWait = expectation(description: "Pointer exit collapses preview")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { exitWait.fulfill() }
+    wait(for: [exitWait], timeout: 1.0)
+    XCTAssertEqual(controller.state, .closed, "Preview should collapse after pointer leaves window")
+  }
+
+  func testImageOCRRecognizesChineseAndEnglishText() throws {
+    let size = NSSize(width: 640, height: 180)
+    let rep = try XCTUnwrap(NSBitmapImageRep(
+      bitmapDataPlanes: nil,
+      pixelsWide: Int(size.width),
+      pixelsHigh: Int(size.height),
+      bitsPerSample: 8,
+      samplesPerPixel: 4,
+      hasAlpha: true,
+      isPlanar: false,
+      colorSpaceName: .deviceRGB,
+      bytesPerRow: 0,
+      bitsPerPixel: 0
+    ))
+
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    NSColor.white.setFill()
+    NSRect(origin: .zero, size: size).fill()
+
+    let attrs: [NSAttributedString.Key: Any] = [
+      .font: NSFont.systemFont(ofSize: 44, weight: .semibold),
+      .foregroundColor: NSColor.black
+    ]
+    NSAttributedString(string: "ClipGlass 剪贴板测试", attributes: attrs)
+      .draw(at: NSPoint(x: 40, y: 65))
+    NSGraphicsContext.restoreGraphicsState()
+
+    let pngData = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    let recognized = HistoryItem.recognizeText(from: pngData)
+    XCTAssertTrue(
+      recognized.contains("ClipGlass"),
+      "Expected English text in OCR result, got: \(recognized)"
+    )
+    XCTAssertTrue(
+      recognized.contains("剪贴板"),
+      "Expected Simplified Chinese text in OCR result, got: \(recognized)"
+    )
   }
 }

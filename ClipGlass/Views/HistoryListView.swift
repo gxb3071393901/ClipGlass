@@ -221,15 +221,19 @@ struct HistoryListView: View {
         } action: { newHeight in
           measuredScrollContentHeight = newHeight
           let candidateTotal = newHeight + appState.popup.headerHeight + appState.popup.extraTopHeight + appState.popup.extraBottomHeight
-          let currentTarget = appState.popup.preferredHeight(for: appState.popup.height)
+          let actualPanelHeight = appState.appDelegate?.panel.isPresented == true
+            ? appState.appDelegate?.panel.frame.height
+            : nil
+          let currentTarget = actualPanelHeight ?? appState.popup.preferredHeight(for: appState.popup.height)
           let candidateTarget = appState.popup.preferredHeight(for: candidateTotal)
+          let isExplicit = appState.popup.isExplicitResizeActive
 
           // Only resize the panel when an explicit layout change occurred
           // (search/filter/item delta) or when the clamped visible window height
-          // actually changes. Ignore LazyVStack total-height estimation jitter
-          // when content already exceeds the user's max window height.
-          if appState.popup.needsResize || abs(candidateTarget - currentTarget) >= 1 {
-            appState.popup.resize(height: newHeight)
+          // actually differs from the real panel height. Ignore LazyVStack
+          // total-height estimation jitter when content already exceeds max height.
+          if isExplicit || abs(candidateTarget - currentTarget) >= 1 {
+            appState.popup.resize(height: newHeight, force: isExplicit)
           } else {
             appState.popup.height = candidateTotal
           }

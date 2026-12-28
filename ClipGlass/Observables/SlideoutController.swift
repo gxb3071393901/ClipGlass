@@ -53,6 +53,7 @@ enum SlideoutPlacement {
 
 enum SlideoutToggleTrigger {
   case autoOpen
+  case autoClose
   case manual
 }
 
@@ -107,12 +108,25 @@ class SlideoutController {
   @ObservationIgnored
   var reduceMotionOverride: Bool?
 
+  @ObservationIgnored
+  var autoCloseDelayMilliseconds: Int = 280
+
+  @ObservationIgnored
+  var mouseLocationProvider: () -> NSPoint = { NSEvent.mouseLocation }
+
+  @ObservationIgnored
+  var hasVisiblePopupMenuProvider: () -> Bool = {
+    NSApp.windows.contains { $0.isVisible && $0.level == .popUpMenu }
+  }
+
   private var anchorMaxY: CGFloat?
   private var anchorContentMinX: CGFloat?
   private var anchorContentMaxX: CGFloat?
   private var animationGeneration: UInt64 = 0
 
   private var autoOpenTask: Task<Void, Never>?
+  private var autoCloseTask: Task<Void, Never>?
+  private var isPointerInsidePanel = false
   private var autoOpenSuppressed = false
   private var autoOpenEnabled = true
 
@@ -136,6 +150,8 @@ class SlideoutController {
 
   func resetForPanelClose() {
     cancelAutoOpen()
+    cancelAutoClose()
+    isPointerInsidePanel = false
     animationGeneration &+= 1
     state = .closed
     resizingMode = .none
@@ -221,6 +237,7 @@ class SlideoutController {
     }
 
     cancelAutoOpen()
+    cancelAutoClose()
 
     guard let window = nswindow else {
       state = state.isOpen ? .closed : .open
@@ -348,6 +365,59 @@ class SlideoutController {
   func cancelAutoOpen() {
     autoOpenTask?.cancel()
     autoOpenTask = nil
+  }
+
+  @MainActor
+  func handlePointerHoverChanged(isInsidePanel: Bool) {
+    isPointerInsidePanel = isInsidePanel
+    if isInsidePanel {
+      cancelAutoClose()
+      if !state.isOpen && AppState.shared.navigator.leadHistoryItem != nil {
+        startAutoOpen()
+      }
+      return
+    }
+
+    cancelAutoOpen()
+    scheduleAutoClose()
+  }
+
+  @MainActor
+  func scheduleAutoClose() {
+    cancelAutoClose()
+    guard state.isOpen else { return }
+    guard shouldAutoCloseOnPointerExit() else { return }
+
+    let delay = max(0, autoCloseDelayMilliseconds)
+    autoCloseTask = Task { @MainActor [weak self] in
+      if delay > 0 {
+        try? await Task.sleep(for: .milliseconds(delay))
+      }
+      guard !Task.isCancelled, let self else { return }
+      guard !self.isPointerInsidePanel, self.state.isOpen else { return }
+      guard self.shouldAutoCloseOnPointerExit() else { return }
+      // Verify against the full panel frame so moving from the list into the
+      // slideout preview pane never triggers an accidental collapse.
+      if let window = self.nswindow, window.frame.contains(self.mouseLocationProvider()) {
+        self.isPointerInsidePanel = true
+        return
+      }
+      self.togglePreview(trigger: .autoClose)
+    }
+  }
+
+  func cancelAutoClose() {
+    autoCloseTask?.cancel()
+    autoCloseTask = nil
+  }
+
+  @MainActor
+  private func shouldAutoCloseOnPointerExit() -> Bool {
+    guard resizingMode == .none else { return false }
+    guard !AppState.shared.isEditingPreview else { return false }
+    guard !AppState.shared.isQuickActionsPresented else { return false }
+    guard !hasVisiblePopupMenuProvider() else { return false }
+    return true
   }
 
   func enableAutoOpen() {

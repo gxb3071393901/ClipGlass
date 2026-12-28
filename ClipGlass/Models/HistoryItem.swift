@@ -1,5 +1,6 @@
 import AppKit
 import Defaults
+import ImageIO
 import Sauce
 import SwiftData
 import Vision
@@ -93,10 +94,7 @@ class HistoryItem {
   }
 
   func generateTitle() -> String {
-    guard image == nil else {
-      Task {
-        self.performTextRecognition()
-      }
+    guard imageData == nil else {
       return ""
     }
 
@@ -228,31 +226,40 @@ class HistoryItem {
       .compactMap { $0.value }
   }
 
-  private func performTextRecognition() {
-    guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-      return
+  /// Recognizes Chinese and English text from raw image data on any thread using
+  /// Vision's accurate recognizer (`.fast` does not support CJK scripts and produces garbled Latin output).
+  static func recognizeText(from imageData: Data) -> String {
+    guard let source = CGImageSourceCreateWithData(imageData as CFData, nil),
+          let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+      return ""
     }
 
-    let requestHandler = VNImageRequestHandler(cgImage: cgImage)
-    let request = VNRecognizeTextRequest(completionHandler: recognizeTextHandler)
-    request.recognitionLevel = .fast
+    var recognizedLines: [String] = []
+    let request = VNRecognizeTextRequest { request, _ in
+      guard let observations = request.results as? [VNRecognizedTextObservation] else {
+        return
+      }
+      recognizedLines = observations.compactMap { observation in
+        guard let candidate = observation.topCandidates(1).first,
+              candidate.confidence >= 0.35 else {
+          return nil
+        }
+        let trimmed = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+      }
+    }
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    request.automaticallyDetectsLanguage = true
+    request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
 
+    let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])
     do {
       try requestHandler.perform([request])
     } catch {
-      print("Unable to perform the request: \(error).")
-    }
-  }
-
-  private func recognizeTextHandler(request: VNRequest, error: Error?) {
-    guard let observations = request.results as? [VNRecognizedTextObservation] else {
-      return
+      return ""
     }
 
-    let recognizedStrings = observations.compactMap { observation in
-      return observation.topCandidates(1).first?.string
-    }
-
-    self.title = recognizedStrings.joined(separator: "\n")
+    return recognizedLines.joined(separator: "\n")
   }
 }

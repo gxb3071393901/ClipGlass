@@ -21,16 +21,18 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   private var liveResizeStartHeight: CGFloat?
   private var targetVerticalResizeHeight: CGFloat?
   private var verticalResizeGeneration: UInt64 = 0
+  private var programmaticFrameAnimationCount: Int = 0
   private var isApplyingVerticalResize = false
   private var scheduledVerticalResizeWorkItem: DispatchWorkItem?
   private var scheduledVerticalResizeHeight: CGFloat?
   private var scheduledVerticalResizeAnimated = true
   private var scheduledVerticalResizeForce = false
   private var lastAutoResizeTimestamp: CFTimeInterval = 0
-  private var lastAutoResizeFromHeight: CGFloat?
-  private var lastAutoResizeToHeight: CGFloat?
+  private var lastAutoResizeDelta: CGFloat = 0
+  private var consecutiveAutoReversals: Int = 0
   private var dragBlockingTokens: Set<AnyHashable> = []
   private var moveSaveWorkItem: DispatchWorkItem?
+  private var pointerTrackingArea: NSTrackingArea?
 
   override var isMovable: Bool {
     get { Defaults[.popupPosition] != .statusItem }
@@ -147,6 +149,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appliedWindowMaterial = resolved
 
     // Detach hostingView from any previous container before re-hosting.
+    removePointerTrackingArea()
     if #available(macOS 26.0, *), let existingGlass = contentView as? NSGlassEffectView {
       existingGlass.contentView = nil
     }
@@ -188,7 +191,40 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
       contentView = frostedView
     }
 
+    installPointerTrackingArea()
     invalidateShadow()
+  }
+
+  private func removePointerTrackingArea() {
+    if let existing = pointerTrackingArea {
+      contentView?.removeTrackingArea(existing)
+      pointerTrackingArea = nil
+    }
+  }
+
+  private func installPointerTrackingArea() {
+    removePointerTrackingArea()
+    guard let contentView else { return }
+    let trackingArea = NSTrackingArea(
+      rect: .zero,
+      options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+      owner: self,
+      userInfo: nil
+    )
+    contentView.addTrackingArea(trackingArea)
+    pointerTrackingArea = trackingArea
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    super.mouseEntered(with: event)
+    guard isPresented else { return }
+    AppState.shared.preview.handlePointerHoverChanged(isInsidePanel: true)
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    super.mouseExited(with: event)
+    guard isPresented else { return }
+    AppState.shared.preview.handlePointerHoverChanged(isInsidePanel: false)
   }
 
   // MARK: - Drag Lock Coordination
@@ -261,6 +297,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
       makeKey()
       isPresented = true
       isOpeningTransitionInProgress = true
+      programmaticFrameAnimationCount += 1
 
       NSAnimationContext.runAnimationGroup { context in
         context.duration = Motion.panelOpenDuration
@@ -269,7 +306,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
         animator().alphaValue = 1
         animator().setFrame(targetFrame, display: true)
       } completionHandler: { [weak self] in
-        guard let self, self.visibilityGeneration == currentGeneration else { return }
+        guard let self else { return }
+        self.programmaticFrameAnimationCount = max(0, self.programmaticFrameAnimationCount - 1)
+        guard self.visibilityGeneration == currentGeneration else { return }
         self.isOpeningTransitionInProgress = false
         self.alphaValue = 1
         if let pendingHeight = self.pendingHeightAfterInteractiveTransition {
@@ -305,7 +344,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     }
 
     let roundedHeight = newHeight.rounded()
-    if inLiveResize || isUserLiveResizing || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
+    if isUserLiveResizing || (inLiveResize && programmaticFrameAnimationCount == 0) || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
       pendingHeightAfterInteractiveTransition = roundedHeight
       return
     }
@@ -343,8 +382,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   private func resetAutoResizeDamping() {
     lastAutoResizeTimestamp = 0
-    lastAutoResizeFromHeight = nil
-    lastAutoResizeToHeight = nil
+    lastAutoResizeDelta = 0
+    consecutiveAutoReversals = 0
   }
 
   func verticallyResize(to newHeight: CGFloat, animated: Bool = true, isAutomatic: Bool = false) {
@@ -369,26 +408,26 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
       return
     }
 
-    if inLiveResize || isUserLiveResizing || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
+    if isUserLiveResizing || (inLiveResize && programmaticFrameAnimationCount == 0) || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
       pendingHeightAfterInteractiveTransition = roundedHeight
       return
     }
 
     if isAutomatic {
       let now = CACurrentMediaTime()
-      if now - lastAutoResizeTimestamp < 0.35,
-         let previousFrom = lastAutoResizeFromHeight,
-         let previousTo = lastAutoResizeToHeight {
-        let previousDelta = previousTo - previousFrom
-        let candidateDelta = roundedHeight - frame.height
-        // Damp rapid ping-pong oscillation caused by LazyVStack height estimation jitter.
-        if previousDelta * candidateDelta < 0 || abs(roundedHeight - previousFrom) <= 2 {
+      let candidateDelta = roundedHeight - frame.height
+      if now - lastAutoResizeTimestamp < 0.35, lastAutoResizeDelta * candidateDelta < 0 {
+        consecutiveAutoReversals += 1
+        // Allow a single direction change (e.g. shrink then expand back),
+        // and only damp repeated rapid ping-pong oscillation from LazyVStack estimation jitter.
+        if consecutiveAutoReversals >= 2 {
           return
         }
+      } else if now - lastAutoResizeTimestamp >= 0.35 {
+        consecutiveAutoReversals = 0
       }
       lastAutoResizeTimestamp = now
-      lastAutoResizeFromHeight = frame.height
-      lastAutoResizeToHeight = roundedHeight
+      lastAutoResizeDelta = candidateDelta
     } else {
       resetAutoResizeDamping()
     }
@@ -428,6 +467,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     if shouldAnimate {
       targetVerticalResizeHeight = targetFrame.height
+      programmaticFrameAnimationCount += 1
       NSAnimationContext.runAnimationGroup { context in
         context.duration = duration
         context.timingFunction = Motion.easeOutTimingFunction
@@ -435,7 +475,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
         animator().setFrame(targetFrame, display: true)
       } completionHandler: { [weak self] in
         DispatchQueue.main.async {
-          guard let self, self.verticalResizeGeneration == currentGeneration else { return }
+          guard let self else { return }
+          self.programmaticFrameAnimationCount = max(0, self.programmaticFrameAnimationCount - 1)
+          guard self.verticalResizeGeneration == currentGeneration else { return }
           self.targetVerticalResizeHeight = nil
         }
       }
@@ -483,7 +525,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
     let preview = AppState.shared.preview
 
-    if inLiveResize && preview.resizingMode == .none {
+    if isUserLiveResizing && preview.resizingMode == .none {
       let screenPoint = NSEvent.mouseLocation
       let windowPoint = convertPoint(fromScreen: screenPoint)
       let location: SlideoutPlacement = windowPoint.x <= frame.width / 2 ? .left : .right
@@ -498,7 +540,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     var minContent = preview.minimumContentWidth
     var minPreview = 0.0
 
-    if inLiveResize && preview.resizingMode != .none {
+    if isUserLiveResizing && preview.resizingMode != .none {
       if preview.resizingMode == .content && preview.state == .open {
         minPreview = preview.slideoutWidth
       }
@@ -518,7 +560,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   func windowDidMove(_ notification: Notification) {
     determinePreviewPlacement()
-    guard isPresented, !isOpeningTransitionInProgress, !AppState.shared.preview.state.isAnimating else {
+    guard isPresented,
+          programmaticFrameAnimationCount == 0,
+          !isOpeningTransitionInProgress,
+          !AppState.shared.preview.state.isAnimating else {
       return
     }
     scheduleWindowPositionSave()
@@ -535,6 +580,16 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func windowWillStartLiveResize(_ notification: Notification) {
+    // AppKit fires live-resize delegate callbacks for programmatic `animator().setFrame`
+    // animations too (such as category-switch height changes and slideout animations).
+    // Never treat programmatic frame animations as a user border drag, or temporary short
+    // heights (like an empty category) will overwrite `Defaults[.windowSize].height`.
+    guard programmaticFrameAnimationCount == 0,
+          !isOpeningTransitionInProgress,
+          !AppState.shared.preview.state.isAnimating else {
+      return
+    }
+
     isUserLiveResizing = true
     liveResizeStartHeight = frame.height
     pendingHeightAfterInteractiveTransition = nil
@@ -546,6 +601,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func windowDidEndLiveResize(_ notification: Notification) {
+    guard isUserLiveResizing else {
+      return
+    }
+
     let preview = AppState.shared.preview
     let startHeight = liveResizeStartHeight
     isUserLiveResizing = false

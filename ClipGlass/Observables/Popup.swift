@@ -2,6 +2,7 @@ import AppKit.NSRunningApplication
 import Defaults
 import KeyboardShortcuts
 import Observation
+import QuartzCore
 
 enum PopupState {
   // Default; shortcut will toggle the popup
@@ -64,11 +65,24 @@ class Popup {
     0
   }
 
-  var needsResize = false
+  var needsResize = false {
+    didSet {
+      if needsResize {
+        explicitResizeWindowUntil = CACurrentMediaTime() + 0.45
+      }
+    }
+  }
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
   var extraBottomHeight: CGFloat = 0
+
+  @ObservationIgnored
+  private var explicitResizeWindowUntil: CFTimeInterval = 0
+
+  var isExplicitResizeActive: Bool {
+    needsResize || CACurrentMediaTime() <= explicitResizeWindowUntil
+  }
 
   private var eventsMonitor: Any?
 
@@ -135,14 +149,14 @@ class Popup {
     return height
   }
 
-  func resize(height: CGFloat) {
-    let wasNeedsResize = needsResize
+  func resize(height: CGFloat, force: Bool? = nil) {
+    let shouldForce = force ?? isExplicitResizeActive
     self.height = height + headerHeight + extraTopHeight + extraBottomHeight
     needsResize = false
     AppState.shared.appDelegate?.panel.scheduleVerticallyResize(
       to: preferredHeight(for: self.height),
       animated: true,
-      force: wasNeedsResize
+      force: shouldForce
     )
   }
 
