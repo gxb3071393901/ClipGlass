@@ -136,9 +136,14 @@ class Popup {
   }
 
   func resize(height: CGFloat) {
+    let wasNeedsResize = needsResize
     self.height = height + headerHeight + extraTopHeight + extraBottomHeight
-    AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
     needsResize = false
+    AppState.shared.appDelegate?.panel.scheduleVerticallyResize(
+      to: preferredHeight(for: self.height),
+      animated: true,
+      force: wasNeedsResize
+    )
   }
 
   private func handleFirstKeyDown() {

@@ -57,6 +57,9 @@ class AppState: Sendable {
   @ObservationIgnored
   private var accessibilityPollTask: Task<Void, Never>?
 
+  @ObservationIgnored
+  var isRelaunching: Bool = false
+
   var searchVisible: Bool {
     if !Defaults[.showSearch] { return false }
     switch Defaults[.searchVisibility] {
@@ -322,7 +325,7 @@ class AppState: Sendable {
   }
 
   @MainActor
-  func openPreferences() { // swiftlint:disable:this function_body_length
+  func openPreferences(pane: SettingsPaneIdentifier? = nil) { // swiftlint:disable:this function_body_length
     if settingsWindowController == nil {
       settingsWindowController = SettingsWindowController(
         panes: [
@@ -373,8 +376,44 @@ class AppState: Sendable {
         ]
       )
     }
-    settingsWindowController?.show()
+    settingsWindowController?.show(pane: pane)
     settingsWindowController?.window?.orderFrontRegardless()
+  }
+
+  @MainActor
+  func relaunch(reopeningGeneralSettings: Bool = false, completion: ((Bool) -> Void)? = nil) {
+    guard !isRelaunching else { return }
+    isRelaunching = true
+
+    if reopeningGeneralSettings {
+      UserDefaults.standard.set(true, forKey: AppLanguage.reopenGeneralSettingsOnLaunchKey)
+      UserDefaults.standard.synchronize()
+    }
+
+    popup.close(animated: false)
+
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    configuration.activates = true
+
+    NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { [weak self] _, error in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        if error == nil {
+          Clipboard.shared.stop()
+          self.popup.deinitEventsMonitor()
+          self.settingsWindowController?.close()
+          completion?(true)
+          NSApp.terminate(nil)
+        } else {
+          self.isRelaunching = false
+          if reopeningGeneralSettings {
+            UserDefaults.standard.removeObject(forKey: AppLanguage.reopenGeneralSettingsOnLaunchKey)
+          }
+          completion?(false)
+        }
+      }
+    }
   }
 
   func quit() {

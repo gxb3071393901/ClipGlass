@@ -24,6 +24,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private var statusItemVisibilityObserver: NSKeyValueObservation?
 
   func applicationWillFinishLaunching(_ notification: Notification) { // swiftlint:disable:this function_body_length
+    // Snapshot the initial language override before any settings view can mutate UserDefaults.
+    _ = AppLanguage.launchedLanguage
+
     if let storageError = Storage.shared.initializationError,
        !presentStorageFailure(storageError) {
       NSApp.terminate(nil)
@@ -42,14 +45,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
 
+    // Create and configure the menu bar item synchronously during launch so it
+    // never waits on an async Task turn to appear.
+    statusItem.isVisible = Defaults[.showInStatusBar]
+
     statusItemVisibilityObserver = observe(\.statusItem.isVisible, options: .new) { _, change in
       if let newValue = change.newValue, Defaults[.showInStatusBar] != newValue {
         Defaults[.showInStatusBar] = newValue
       }
     }
 
-    Task {
-      for await value in Defaults.updates(.showInStatusBar) {
+    Task { @MainActor in
+      for await value in Defaults.updates(.showInStatusBar, initial: false) {
         statusItem.isVisible = value
       }
     }
@@ -96,6 +103,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
       ContentView()
     }
+
+    if UserDefaults.standard.bool(forKey: AppLanguage.reopenGeneralSettingsOnLaunchKey) {
+      UserDefaults.standard.removeObject(forKey: AppLanguage.reopenGeneralSettingsOnLaunchKey)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        NSApp.activate(ignoringOtherApps: true)
+        AppState.shared.openPreferences(pane: .general)
+      }
+    }
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -104,7 +119,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
-    if Defaults[.clearOnQuit] {
+    if AppLanguage.shouldClearHistoryOnTerminate(
+      clearOnQuit: Defaults[.clearOnQuit],
+      isRelaunching: AppState.shared.isRelaunching
+    ) {
       AppState.shared.history.clear()
     }
   }

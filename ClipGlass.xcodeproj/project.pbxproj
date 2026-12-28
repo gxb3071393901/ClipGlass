@@ -119,6 +119,7 @@
 		DAA5ACB22C1B3F8800B58513 /* GeneralSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA5ACB12C1B3F8800B58513 /* GeneralSettingsPane.swift */; };
 		DAA5ACB52C1B803000B58513 /* GeneralSettings.strings in Resources */ = {isa = PBXBuildFile; fileRef = DAA5ACB32C1B803000B58513 /* GeneralSettings.strings */; };
 		C0D3B0033B10000300000001 /* AppBrand.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3B0023B10000200000001 /* AppBrand.swift */; };
+		C0D3B0133B10001300000001 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3B0123B10001200000001 /* AppLanguage.swift */; };
 		C0D3B0073B10000700000001 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3B0063B10000600000001 /* Motion.swift */; };
 		C0D3B00B3B10000B00000001 /* GlassSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3B00A3B10000A00000001 /* GlassSurface.swift */; };
 		C0D3B00D3B10000D00000001 /* ContentClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3B00C3B10000C00000001 /* ContentClassifier.swift */; };
@@ -493,6 +494,7 @@
 		DAA5ACC72C1BA35D00B58513 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/GeneralSettings.strings; sourceTree = "<group>"; };
 		DAA5ACC82C1BA35E00B58513 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/GeneralSettings.strings; sourceTree = "<group>"; };
 		C0D3B0023B10000200000001 /* AppBrand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBrand.swift; sourceTree = "<group>"; };
+		C0D3B0123B10001200000001 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		C0D3B0063B10000600000001 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		C0D3B00A3B10000A00000001 /* GlassSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassSurface.swift; sourceTree = "<group>"; };
 		C0D3B00C3B10000C00000001 /* ContentClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentClassifier.swift; sourceTree = "<group>"; };
@@ -791,6 +793,7 @@
 				DA21AD3C249E85BD003E7C98 /* Sounds */,
 				DA19690C2C3EEF9300258481 /* Views */,
 				C0D3B0023B10000200000001 /* AppBrand.swift */,
+				C0D3B0123B10001200000001 /* AppLanguage.swift */,
 				C0D3B0063B10000600000001 /* Motion.swift */,
 				C0D3B00A3B10000A00000001 /* GlassSurface.swift */,
 				C0D3B00C3B10000C00000001 /* ContentClassifier.swift */,
@@ -1091,6 +1094,7 @@
 				DA3F1B452C90084600267632 /* Sauce+KeyboardShortcuts.swift in Sources */,
 				DA689FCC2C1D1D510009B887 /* MenuIcon.swift in Sources */,
 				C0D3B0033B10000300000001 /* AppBrand.swift in Sources */,
+				C0D3B0133B10001300000001 /* AppLanguage.swift in Sources */,
 				C0D3B0073B10000700000001 /* Motion.swift in Sources */,
 				C0D3B00B3B10000B00000001 /* GlassSurface.swift in Sources */,
 				C0D3B00D3B10000D00000001 /* ContentClassifier.swift in Sources */,

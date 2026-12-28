@@ -23,3 +23,9 @@
 "AccessibilityRequired" = "自动粘贴需要辅助功能权限";
 "GrantAccessibility" = "授予权限…";
 "AccessibilityReaddHint" = "本地重新编译后，如果列表里已有旧条目，请先点「−」移除再点「+」重新添加 ClipGlass。";
+"Language" = "界面语言：";
+"LanguageSystem" = "跟随系统";
+"LanguageTooltip" = "选择 ClipGlass 的界面语言，或跟随 macOS 系统语言设置。";
+"LanguageRestartNotice" = "切换语言后需要重启 ClipGlass 生效。";
+"LanguageRestartButton" = "立即重启";
+"LanguageRestartFailed" = "无法自动重启，请手动退出后重新打开 ClipGlass。";

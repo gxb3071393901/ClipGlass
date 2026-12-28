@@ -1,5 +1,7 @@
 import Settings
 
+typealias SettingsPaneIdentifier = Settings.PaneIdentifier
+
 extension Settings.PaneIdentifier {
   static let advanced = Self("advanced")
   static let appearance = Self("appearance")

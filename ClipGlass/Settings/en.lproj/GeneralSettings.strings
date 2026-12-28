@@ -23,3 +23,9 @@
 "AccessibilityRequired" = "Accessibility permission is required for automatic paste";
 "GrantAccessibility" = "Grant access…";
 "AccessibilityReaddHint" = "After a local rebuild, remove any stale ClipGlass entry with “−” and re-add it with “+”.";
+"Language" = "Language:";
+"LanguageSystem" = "Follow System";
+"LanguageTooltip" = "Choose the interface language for ClipGlass, or follow macOS system settings.";
+"LanguageRestartNotice" = "Restart ClipGlass to apply the new language.";
+"LanguageRestartButton" = "Restart Now";
+"LanguageRestartFailed" = "Unable to restart automatically. Please quit and reopen ClipGlass.";

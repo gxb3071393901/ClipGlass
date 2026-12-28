@@ -886,6 +886,7 @@ final class MotionAndUXTests: XCTestCase {
     ) {
       EmptyView()
     }
+    panel.isPresented = true
     AppState.shared.preview.updateWidthsDuringDrag(contentWidth: 450, slideoutWidth: 400)
 
     // 1. User drags bottom edge taller from 244 -> 620.
@@ -949,5 +950,109 @@ final class MotionAndUXTests: XCTestCase {
     let credits = About.creditsAttributedString().string
     XCTAssertTrue(credits.contains("Maccy"))
     XCTAssertTrue(credits.contains("The SwiftLog Project"))
+  }
+
+  func testAppLanguageResolutionPersistenceAndRelaunchSafety() throws {
+    // 1. Resolution handles nil, system variants, and non-listed locales.
+    XCTAssertEqual(AppLanguage.resolve(from: nil), .system)
+    XCTAssertEqual(AppLanguage.resolve(from: []), .system)
+    XCTAssertEqual(AppLanguage.resolve(from: ["zh-Hans"]), .simplifiedChinese)
+    XCTAssertEqual(AppLanguage.resolve(from: ["zh-Hans-CN", "en-CN"]), .simplifiedChinese)
+    XCTAssertEqual(AppLanguage.resolve(from: ["zh_CN"]), .simplifiedChinese)
+    XCTAssertEqual(AppLanguage.resolve(from: ["en"]), .english)
+    XCTAssertEqual(AppLanguage.resolve(from: ["en-US", "zh-Hans-CN"]), .english)
+    XCTAssertEqual(AppLanguage.resolve(from: ["ja"]), .system)
+    XCTAssertEqual(AppLanguage.resolve(from: ["zh-Hant"]), .system)
+
+    // 2. Persistence uses app-specific domain only (never leaks NSGlobalDomain as override).
+    let suiteName = "local.personal.clipglass.tests.language.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    XCTAssertEqual(
+      AppLanguage.current(userDefaults: defaults, domainName: suiteName),
+      .system,
+      "Unset per-app AppleLanguages must resolve to .system instead of falling through to NSGlobalDomain"
+    )
+
+    AppLanguage.english.apply(to: defaults)
+    XCTAssertEqual(
+      defaults.persistentDomain(forName: suiteName)?[AppLanguage.appleLanguagesKey] as? [String],
+      ["en"]
+    )
+    XCTAssertEqual(AppLanguage.current(userDefaults: defaults, domainName: suiteName), .english)
+
+    AppLanguage.simplifiedChinese.apply(to: defaults)
+    XCTAssertEqual(
+      defaults.persistentDomain(forName: suiteName)?[AppLanguage.appleLanguagesKey] as? [String],
+      ["zh-Hans"]
+    )
+    XCTAssertEqual(AppLanguage.current(userDefaults: defaults, domainName: suiteName), .simplifiedChinese)
+
+    AppLanguage.system.apply(to: defaults)
+    XCTAssertNil(defaults.persistentDomain(forName: suiteName)?[AppLanguage.appleLanguagesKey])
+    XCTAssertEqual(AppLanguage.current(userDefaults: defaults, domainName: suiteName), .system)
+
+    // 3. Endonyms remain fixed regardless of current locale.
+    XCTAssertEqual(AppLanguage.simplifiedChinese.displayName, "简体中文")
+    XCTAssertEqual(AppLanguage.english.displayName, "English")
+
+    // 4. Relaunch for language change must not trigger clearOnQuit data loss.
+    XCTAssertFalse(AppLanguage.shouldClearHistoryOnTerminate(clearOnQuit: true, isRelaunching: true))
+    XCTAssertTrue(AppLanguage.shouldClearHistoryOnTerminate(clearOnQuit: true, isRelaunching: false))
+    XCTAssertFalse(AppLanguage.shouldClearHistoryOnTerminate(clearOnQuit: false, isRelaunching: false))
+
+    // 5. English & Simplified Chinese GeneralSettings tables both contain all language keys.
+    let requiredKeys = [
+      "Language",
+      "LanguageSystem",
+      "LanguageTooltip",
+      "LanguageRestartNotice",
+      "LanguageRestartButton",
+      "LanguageRestartFailed"
+    ]
+    for lproj in ["en", "zh-Hans"] {
+      let lprojURL = try XCTUnwrap(Bundle.main.url(forResource: lproj, withExtension: "lproj"))
+      let lprojBundle = try XCTUnwrap(Bundle(url: lprojURL))
+      for key in requiredKeys {
+        let sentinel = "__MISSING__"
+        let localized = lprojBundle.localizedString(forKey: key, value: sentinel, table: "GeneralSettings")
+        XCTAssertNotEqual(localized, sentinel, "Missing \(key) in \(lproj).lproj/GeneralSettings.strings")
+        XCTAssertFalse(localized.isEmpty)
+      }
+    }
+  }
+
+  @MainActor
+  func testVerticalResizeSkipsHiddenPanelAndDampsOscillation() {
+    let panel = FloatingPanel(
+      contentRect: NSRect(x: 100, y: 300, width: 450, height: 498),
+      identifier: "test.panel.hidden.and.damping",
+      onClose: {}
+    ) {
+      EmptyView()
+    }
+
+    // 1. Off-screen panel must ignore vertical resize requests to prevent launch-time layout loops.
+    XCTAssertFalse(panel.isPresented)
+    panel.verticallyResize(to: 415, animated: false, isAutomatic: true)
+    XCTAssertEqual(panel.frame.height, 498, accuracy: 0.5)
+
+    // 2. Once presented, an automatic resize applies once, and immediate reverse ping-pong is damped.
+    panel.isPresented = true
+    panel.verticallyResize(to: 415, animated: false, isAutomatic: true)
+    XCTAssertEqual(panel.frame.height, 415, accuracy: 0.5)
+
+    panel.verticallyResize(to: 430, animated: false, isAutomatic: true)
+    XCTAssertEqual(
+      panel.frame.height,
+      415,
+      accuracy: 0.5,
+      "Immediate opposite-direction automatic resize must be damped to prevent layout oscillation"
+    )
+
+    // 3. Explicit user-driven resize (isAutomatic == false) resets damping and applies immediately.
+    panel.verticallyResize(to: 460, animated: false, isAutomatic: false)
+    XCTAssertEqual(panel.frame.height, 460, accuracy: 0.5)
   }
 }

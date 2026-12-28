@@ -21,6 +21,14 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   private var liveResizeStartHeight: CGFloat?
   private var targetVerticalResizeHeight: CGFloat?
   private var verticalResizeGeneration: UInt64 = 0
+  private var isApplyingVerticalResize = false
+  private var scheduledVerticalResizeWorkItem: DispatchWorkItem?
+  private var scheduledVerticalResizeHeight: CGFloat?
+  private var scheduledVerticalResizeAnimated = true
+  private var scheduledVerticalResizeForce = false
+  private var lastAutoResizeTimestamp: CFTimeInterval = 0
+  private var lastAutoResizeFromHeight: CGFloat?
+  private var lastAutoResizeToHeight: CGFloat?
   private var dragBlockingTokens: Set<AnyHashable> = []
   private var moveSaveWorkItem: DispatchWorkItem?
 
@@ -107,6 +115,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appearanceObserverTask?.cancel()
     frostIntensityObserverTask?.cancel()
     moveSaveWorkItem?.cancel()
+    scheduledVerticalResizeWorkItem?.cancel()
   }
 
   // MARK: - Window Material & Appearance Host
@@ -216,6 +225,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     resetDragBlocks()
     ignoresMouseEvents = false
     pendingHeightAfterInteractiveTransition = nil
+    cancelScheduledVerticalResize()
+    resetAutoResizeDamping()
     targetVerticalResizeHeight = nil
     verticalResizeGeneration &+= 1
 
@@ -223,7 +234,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     let targetWidth = max(AppState.shared.preview.minimumContentWidth, savedSize.width)
     let resolvedHeight: CGFloat
     if height > 0 {
-      resolvedHeight = min(height, savedSize.height)
+      resolvedHeight = AppState.shared.popup.preferredHeight(for: height)
       hasCompletedInitialHeightSync = true
     } else {
       resolvedHeight = savedSize.height
@@ -283,7 +294,72 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     }
   }
 
-  func verticallyResize(to newHeight: CGFloat, animated: Bool = true) {
+  /// Coalesces automatic height updates (e.g. from SwiftUI `.onGeometryChange`)
+  /// onto the next main-queue turn so `NSWindow.setFrame` never re-enters SwiftUI's
+  /// active `UpdateGroup.dispatchActions()` layout cycle.
+  func scheduleVerticallyResize(to newHeight: CGFloat, animated: Bool = true, force: Bool = false) {
+    guard isPresented else {
+      pendingHeightAfterInteractiveTransition = nil
+      cancelScheduledVerticalResize()
+      return
+    }
+
+    let roundedHeight = newHeight.rounded()
+    if inLiveResize || isUserLiveResizing || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
+      pendingHeightAfterInteractiveTransition = roundedHeight
+      return
+    }
+
+    if force {
+      resetAutoResizeDamping()
+    }
+
+    scheduledVerticalResizeHeight = roundedHeight
+    scheduledVerticalResizeAnimated = animated
+    scheduledVerticalResizeForce = scheduledVerticalResizeForce || force
+
+    guard scheduledVerticalResizeWorkItem == nil else { return }
+
+    let workItem = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      self.scheduledVerticalResizeWorkItem = nil
+      guard let targetHeight = self.scheduledVerticalResizeHeight else { return }
+      let shouldAnimate = self.scheduledVerticalResizeAnimated
+      let isForced = self.scheduledVerticalResizeForce
+      self.scheduledVerticalResizeHeight = nil
+      self.scheduledVerticalResizeForce = false
+      self.verticallyResize(to: targetHeight, animated: shouldAnimate, isAutomatic: !isForced)
+    }
+    scheduledVerticalResizeWorkItem = workItem
+    DispatchQueue.main.async(execute: workItem)
+  }
+
+  private func cancelScheduledVerticalResize() {
+    scheduledVerticalResizeWorkItem?.cancel()
+    scheduledVerticalResizeWorkItem = nil
+    scheduledVerticalResizeHeight = nil
+    scheduledVerticalResizeForce = false
+  }
+
+  private func resetAutoResizeDamping() {
+    lastAutoResizeTimestamp = 0
+    lastAutoResizeFromHeight = nil
+    lastAutoResizeToHeight = nil
+  }
+
+  func verticallyResize(to newHeight: CGFloat, animated: Bool = true, isAutomatic: Bool = false) {
+    // Never mutate an off-screen panel's frame; `open(height:at:)` sizes it on presentation.
+    guard isPresented else {
+      pendingHeightAfterInteractiveTransition = nil
+      cancelScheduledVerticalResize()
+      return
+    }
+
+    // Break any synchronous re-entry triggered from inside `NSWindow.setFrame` -> `NSHostingView.layout`.
+    guard !isApplyingVerticalResize else {
+      return
+    }
+
     let roundedHeight = newHeight.rounded()
     if let inFlightTarget = targetVerticalResizeHeight, abs(inFlightTarget - roundedHeight) < 1 {
       return
@@ -296,6 +372,25 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     if inLiveResize || isUserLiveResizing || AppState.shared.preview.state.isAnimating || isOpeningTransitionInProgress {
       pendingHeightAfterInteractiveTransition = roundedHeight
       return
+    }
+
+    if isAutomatic {
+      let now = CACurrentMediaTime()
+      if now - lastAutoResizeTimestamp < 0.35,
+         let previousFrom = lastAutoResizeFromHeight,
+         let previousTo = lastAutoResizeToHeight {
+        let previousDelta = previousTo - previousFrom
+        let candidateDelta = roundedHeight - frame.height
+        // Damp rapid ping-pong oscillation caused by LazyVStack height estimation jitter.
+        if previousDelta * candidateDelta < 0 || abs(roundedHeight - previousFrom) <= 2 {
+          return
+        }
+      }
+      lastAutoResizeTimestamp = now
+      lastAutoResizeFromHeight = frame.height
+      lastAutoResizeToHeight = roundedHeight
+    } else {
+      resetAutoResizeDamping()
     }
 
     var newSize = frame.size
@@ -327,6 +422,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     verticalResizeGeneration &+= 1
     let currentGeneration = verticalResizeGeneration
+
+    isApplyingVerticalResize = true
+    defer { isApplyingVerticalResize = false }
 
     if shouldAnimate {
       targetVerticalResizeHeight = targetFrame.height
@@ -440,6 +538,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     isUserLiveResizing = true
     liveResizeStartHeight = frame.height
     pendingHeightAfterInteractiveTransition = nil
+    cancelScheduledVerticalResize()
+    resetAutoResizeDamping()
     targetVerticalResizeHeight = nil
     verticalResizeGeneration &+= 1
     AppState.shared.preview.cancelAutoOpen()
@@ -506,6 +606,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     moveSaveWorkItem?.cancel()
     moveSaveWorkItem = nil
     pendingHeightAfterInteractiveTransition = nil
+    cancelScheduledVerticalResize()
+    resetAutoResizeDamping()
     isUserLiveResizing = false
     liveResizeStartHeight = nil
     targetVerticalResizeHeight = nil

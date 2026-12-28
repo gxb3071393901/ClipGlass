@@ -16,18 +16,113 @@ struct GeneralSettingsPane: View {
   @State private var pasteModifier = HistoryItemAction.paste.modifierFlags.description
   @State private var pasteWithoutFormatting = HistoryItemAction.pasteWithoutFormatting.modifierFlags.description
   @State private var shortcutConflict: String?
+  @State private var selectedLanguage = AppLanguage.current()
+  @State private var isRelaunching = false
+  @State private var relaunchError: String?
   @State private var appState = AppState.shared
 
   private var accessibilityAllowed: Bool {
     appState.accessibilityAllowed
   }
 
+  private var languageBinding: Binding<AppLanguage> {
+    Binding(
+      get: { selectedLanguage },
+      set: { newLanguage in
+        guard newLanguage != selectedLanguage else { return }
+        selectedLanguage = newLanguage
+        relaunchError = nil
+        newLanguage.apply()
+      }
+    )
+  }
+
+  private var languageNeedsRestart: Bool {
+    selectedLanguage != AppLanguage.launchedLanguage
+  }
+
   var body: some View {
     Settings.Container(contentWidth: 450) {
-      Settings.Section(title: "", bottomDivider: true) {
+      Settings.Section(title: "") {
         LaunchAtLogin.Toggle {
           Text("LaunchAtLogin", tableName: "GeneralSettings")
         }
+      }
+
+      Settings.Section(
+        bottomDivider: true,
+        label: {
+          Text(verbatim: NSLocalizedString(
+            "Language",
+            tableName: "GeneralSettings",
+            bundle: .main,
+            value: "Language:",
+            comment: "Interface language setting label"
+          ))
+        }
+      ) {
+        VStack(alignment: .leading, spacing: 6) {
+          Picker("", selection: languageBinding) {
+            ForEach(AppLanguage.allCases) { language in
+              Text(verbatim: language.displayName)
+                .tag(language)
+            }
+          }
+          .labelsHidden()
+          .frame(width: 180, alignment: .leading)
+          .help(Text(verbatim: NSLocalizedString(
+            "LanguageTooltip",
+            tableName: "GeneralSettings",
+            bundle: .main,
+            value: "Choose the interface language for ClipGlass, or follow macOS system settings.",
+            comment: "Interface language setting tooltip"
+          )))
+
+          if languageNeedsRestart {
+            HStack(spacing: 8) {
+              Image(systemName: "arrow.clockwise.circle.fill")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+              Text(verbatim: NSLocalizedString(
+                "LanguageRestartNotice",
+                tableName: "GeneralSettings",
+                bundle: .main,
+                value: "Restart ClipGlass to apply the new language.",
+                comment: "Notice shown after changing language"
+              ))
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+
+              Button {
+                relaunchForLanguageChange()
+              } label: {
+                Text(verbatim: NSLocalizedString(
+                  "LanguageRestartButton",
+                  tableName: "GeneralSettings",
+                  bundle: .main,
+                  value: "Restart Now",
+                  comment: "Restart app button after changing language"
+                ))
+              }
+              .buttonStyle(.borderedProminent)
+              .controlSize(.small)
+              .disabled(isRelaunching)
+            }
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+          }
+
+          if let relaunchError {
+            Label(relaunchError, systemImage: "exclamationmark.triangle.fill")
+              .font(.caption)
+              .foregroundStyle(.orange)
+              .fixedSize(horizontal: false, vertical: true)
+              .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+          }
+        }
+        .animation(Motion.snappy(reduceMotion: reduceMotion), value: languageNeedsRestart)
+        .animation(Motion.snappy(reduceMotion: reduceMotion), value: relaunchError)
       }
 
       Settings.Section(label: { Text("Open", tableName: "GeneralSettings") }) {
@@ -181,10 +276,29 @@ struct GeneralSettingsPane: View {
       }
     }
     .onAppear {
+      selectedLanguage = AppLanguage.current()
       appState.refreshAccessibilityStatus()
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       appState.refreshAccessibilityStatus()
+    }
+  }
+
+  private func relaunchForLanguageChange() {
+    guard !isRelaunching else { return }
+    isRelaunching = true
+    relaunchError = nil
+    appState.relaunch(reopeningGeneralSettings: true) { succeeded in
+      guard !succeeded else { return }
+      isRelaunching = false
+      relaunchError = NSLocalizedString(
+        "LanguageRestartFailed",
+        tableName: "GeneralSettings",
+        bundle: .main,
+        value: "Unable to restart automatically. Please quit and reopen ClipGlass.",
+        comment: "Error shown if automatic relaunch fails"
+      )
+      NSSound.beep()
     }
   }
 
