@@ -9,7 +9,7 @@
 一款纯本地、原生的 macOS 磨砂玻璃剪贴板管理工具，基于 Swift、SwiftUI、AppKit 与 SwiftData 构建——轻量、隐私优先、全键盘高效流转。
 
 <p align="center">
-  <img src="./docs/images/hero-dark.png" alt="ClipGlass 深色磨砂玻璃主界面与智能 JSON 预览" width="100%" />
+  <img src="./docs/images/hero-dark-zh.png" alt="ClipGlass 深色磨砂玻璃主界面与智能 JSON 预览" width="100%" />
 </p>
 
 > 基于 [Maccy](https://github.com/p0deje/Maccy)（MIT 协议）深度改造，加入 macOS 26 原生磨砂玻璃材质、120Hz 细腻动效、内容分类筛选、智能预览、行内编辑、原生拖出与顺次粘贴队列（PasteStack）。
@@ -19,7 +19,7 @@
 ## 界面与功能一览
 
 <p align="center">
-  <img src="./docs/images/features-light.png" alt="ClipGlass 浅色磨砂玻璃、图片 OCR 预览、PasteStack 队列与快捷操作" width="100%" />
+  <img src="./docs/images/features-light-zh.png" alt="ClipGlass 浅色磨砂玻璃、图片 OCR 预览、PasteStack 队列与快捷操作" width="100%" />
 </p>
 
 ---
